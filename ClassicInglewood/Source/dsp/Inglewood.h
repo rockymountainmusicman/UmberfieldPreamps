@@ -1,12 +1,12 @@
 #pragma once
 // Classic Inglewood: three California preamps from 1957 to 1959 with true pitch vibrato, solved from their circuits. JUCE-free.
 //   Inglewood '57  a small combo: Volume and Tone, one vibrato stage
-//   Torrance '59   a big one-channel-out combo: Treble and Bass, two vibrato stages in a row
+//   Torrance '59   a big combo: Treble and Bass, two vibrato stages in a row
 //   Lubbock '58    the two-speaker stereo combo: Treble and Bass, two vibrato stages on each side, which can swing opposite ways
 // The vibrato is not tremolo and not a delay line. A tube splits the signal into two mirror images; a capacitor and a pair of varistors (resistors
 // that change with voltage) join them again. A slow oscillator swings the varistors, so the notes keep sliding earlier and later: that is pitch.
 // The output is what the power tubes would get, without the feedback from the speaker. Channel 1 is modelled, with channel 2 turned down.
-// Part values: Magna Electronics drawings of models 213, 260-A and 280-A. Varistor curve: four points published by T. Robbins for the original part.
+// Part values: the factory drawings. Varistor curve: four points published by T. Robbins for the original part.
 #include "AmpCore.h"
 #include <vector>
 
@@ -25,7 +25,7 @@ struct Varistor
 };
 
 //==============================================================================
-// The slow half of the amp: the oscillator, its filter, and the tubes that swing the varistors. A few thousand steps a second are plenty.
+// The slow half of the amp: the oscillator, its filter, and the tubes that swing the varistors. Two thousand steps a second are plenty.
 class Sway
 {
 public:
@@ -50,7 +50,8 @@ private:
     void cap (int a, int b, double f) { caps.push_back ({ a, b, f }); }
     void build()
     {
-        for (auto& r : G) r.fill (0.0); I.fill (0.0); caps.clear();
+        for (auto& r : G) r.fill (0.0);
+        I.fill (0.0); caps.clear();
         const bool small = model == Inglewood57, stereo = model == Lubbock58; const double slow = 1.0 - knobs.speed;
         sup (plate, 270.0e3); cap (plate, na, 0.022e-6); if (small) res (na, 0, 270.0e3 + 1.0 / (1.0 / 1.0e6 + 1.0 / (1.0e6 * slow * slow + 1.0))); else res (na, 0, 220.0e3 + 500.0e3 * slow * slow);
         cap (na, nb, 0.01e-6); res (nb, 0, 820.0e3); cap (nb, grid, 0.01e-6); res (grid, 0, 3.3e6); res (kath, 0, 1.0e3); if (model == Torrance59) cap (kath, 0, 0.01e-6);
@@ -140,10 +141,10 @@ class Channel
 {
 public:
     double heat = 0.0, sway = 0.0; int side = 0;
-    static constexpr double level[Models] = { 1.0, 1.0, 1.0 }, rail[Models] = { 300, 340, 290 };
+    static constexpr double level[Models] = { 0.0152, 0.0195, 0.00615 }, rail[Models] = { 300, 340, 290 };
     static bool splits (const Params& p) { return p.model == Lubbock58 && p.knobs.vibrato && p.knobs.stereo; }
     bool fits (const Params& p) const { return p.model == model; }
-    void prepare (double osRate, const Params& p) { dt = 1.0 / osRate; slowEvery = std::max (1, (int) std::lround (osRate / 6000.0)); model = p.model; now = p.knobs; rebuild(); settle(); }
+    void prepare (double osRate, const Params& p) { dt = 1.0 / osRate; slowEvery = std::max (1, (int) std::lround (osRate / 2000.0)); model = p.model; now = p.knobs; rebuild(); settle(); }
     void glide (const Params& p, double k)
     {
         bool tone = now.mellow != p.knobs.mellow, slow = now.vibrato != p.knobs.vibrato || now.stereo != p.knobs.stereo; now.mellow = p.knobs.mellow; now.vibrato = p.knobs.vibrato; now.stereo = p.knobs.stereo;
@@ -155,14 +156,14 @@ public:
     {
         if (! idle0) { if (--slowCount <= 0) { slowCount = slowEvery; lfo.run(); d1 = (lfo.e1 - s1) / slowEvery; d2 = (lfo.e2 - s2) / slowEvery; sway = (s1 - s2) / (0.42 * rail[model]) - 1.0; } s1 += d1; s2 += d2; }
         double none = 0.0, ig = 0.0; const bool small = model == Inglewood57;
-        const double g1 = amp::gridVolts (first.dev, x, 23.5e3, first.k.volts - lift1, none); a.listen(); const double i1 = first.run (g1 - lift1, a.openDrive (0.0, into) - lift1, a.driveOhms());
+        const double g1 = amp::gridVolts (first.dev, x, 23.5e3, first.k.volts + lift1, none); a.listen(); const double i1 = first.run (g1 - lift1, a.openDrive (0.0, into) - lift1, a.driveOhms());
         const double g2 = amp::gridVolts (second.dev, a.tapVolts (-i1, 0.0), a.tapOhms(), second.k.volts + lift2, ig); into = -ig; a.finish (-i1, 0.0, into);
         const double i2 = second.run (g2 - lift2, second2 - lift2, load2); heat = std::max ({ heat, std::abs (g1) / b1, std::abs (g2) / b2 });
         double w = one.run (second2 - load2 * i2, 90.0e3, s1, s2); if (! small) w = two.run (w, 60.0e3, s1, s2);
         double out;
         if (small)                                                            // the inverter's grid hangs from its own cathode through 10 megohms
         {
-            const double open = w - charge, k = split.i * 100.0e3, v = amp::gridVolts (split.dev, open, 10.0e3, k, ig); if (idle0) charge = w - k; else charge += dt / 470.0e-12 * ((v - k) / 10.0e6 + ig);
+            const double open = w - charge, k = split.i * 100.0e3, v = amp::gridVolts (split.dev, open, 10.0e3, k, ig); if (idle0) charge = w - k - lean; else charge += dt / 470.0e-12 * ((v - k) / 10.0e6 + ig);
             split.run (v, 300.0, 100.0e3); heat = std::max (heat, (std::abs (v - k - rest) / 1.5)); out = 200.0e3 * (split.i - still);
         }
         else
@@ -170,7 +171,7 @@ public:
             c.listen(); const double g3 = c.openOut (w * c1), v3 = amp::gridVolts (third.dev, g3, c.outOhms(), third.k.volts + lift3, ig); c.finish (w * c1, -ig);
             const double i3 = third.run (v3 - lift3, rail[model] - lift3, 470.0e3), p3 = rail[model] - 470.0e3 * i3; heat = std::max (heat, std::abs (v3) / b3);
             if (model == Lubbock58) { const double k = split.i * 100.0e3; split.run (amp::gridVolts (split.dev, p3, 100.0e3, k, none), rail[model], 100.0e3); }
-            else { const double open = p3 - charge, k = split.i * 100.0e3, v = amp::gridVolts (split.dev, open, 80.0e3, k, ig); if (idle0) charge = p3 - k; else charge += dt / 0.01e-6 * ((v - k) / 10.0e6 + ig); split.run (v, rail[model], 100.0e3); }
+            else { const double open = p3 - charge, k = split.i * 100.0e3, v = amp::gridVolts (split.dev, open, 80.0e3, k, ig); if (idle0) charge = p3 - k - lean; else charge += dt / 0.01e-6 * ((v - k) / 10.0e6 + ig); split.run (v, rail[model], 100.0e3); }
             out = 200.0e3 * (split.i - still);
         }
         slide += (out - slide) * drift; return (out - slide) * level[model];      // the power tubes' coupling capacitors
@@ -213,16 +214,17 @@ private:
     void solve (double step) { a.solve (step); c.solve (step); first.step (step); second.step (step); third.step (step); split.step (step); one.step (step); two.step (step); }
     void settle()
     {
+        double lo = -2.0, hi = 0.0; for (int i = 0; i < 50; ++i) { const double u = 0.5 * (lo + hi); (u / 10.0e6 + split.dev.grid (u).i > 0.0 ? hi : lo) = u; } lean = lo - (model == Inglewood57 ? 10.0e3 : 80.0e3) * lo / 10.0e6;      // where a grid with nothing but 10 megohms comes to rest
         split.k.set (100.0e3, 0.0); if (model == Inglewood57) { second.k.set (2.7e3, 0.1e-6, 1.0e4); }
         lfo.prepare (dt * slowEvery, model, now, rail[model], side == 1); s1 = lfo.e1; s2 = lfo.e2; d1 = d2 = 0.0; slowCount = 0;
         a.startSettling(); c.startSettling(); for (auto* s : { &first, &second, &third, &split }) s->k.startSettling();
         idle0 = true; drift = 0.0; solve (0.0); for (int i = 0; i < 400; ++i) { process (0.0); if (model == Inglewood57 && i < 300) { supply1 += 0.2 * (rail[0] - 540.0e3 * first.i - supply1); buildTone(); a.solve (0.0); } }
         idle0 = false; buildTone(); solve (dt); a.startRunning(); c.startRunning(); for (auto* s : { &first, &second, &third, &split }) s->k.startRunning(); one.startRunning(); two.startRunning();
         still = split.i; b1 = first.k.volts + lift1; b2 = second.k.volts + lift2; b3 = third.k.volts + lift3; heat = 0.0; slide = 0.0; drift = dt * 2.0 * amp::pi * (model == Lubbock58 ? 17.0 : 34.0);
-        if (model == Inglewood57) { rest = 0.0; }
+        rest = lean;
     }
     int model = Lubbock58, slowEvery = 32, slowCount = 0; Knobs now; bool idle0 = false;
-    double dt = 1.0 / 192000, into = 0, supply1 = 256, second2 = 256, load2 = 470.0e3, lift1 = 0, lift2 = 0, lift3 = 0, c1 = 0.01, charge = 0, rest = 0, still = 0, slide = 0, drift = 0, b1 = 1, b2 = 1, b3 = 1, s1 = 0, s2 = 0, d1 = 0, d2 = 0;
+    double dt = 1.0 / 192000, into = 0, supply1 = 256, second2 = 256, load2 = 470.0e3, lift1 = 0, lift2 = 0, lift3 = 0, c1 = 0.01, charge = 0, rest = 0, lean = 0, still = 0, slide = 0, drift = 0, b1 = 1, b2 = 1, b3 = 1, s1 = 0, s2 = 0, d1 = 0, d2 = 0;
     amp::Net a, c; amp::Stage first, second, third, split; Bridge one, two;
 };
 

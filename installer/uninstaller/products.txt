@@ -51,3 +51,4 @@ ClassicFullerton|Classic Fullerton|Classic Fullerton|{6FAC08DF-8AFF-4DF6-B19F-68
 ClassicDartford|Classic Dartford|Classic Dartford|{1FD58FDC-2B0B-4A7D-B9A8-08FC4C2DBB54}|||
 GoldenBeast|Golden Beast|Golden Beast|{EB7B0803-7F37-46C9-BB6B-DF278B8217E0}|||
 Peggy|Peggy|Peggy|{FE729CB7-7D84-4A98-813C-43FBE32EB2C2}|||
+ClassicInglewood|Classic Inglewood|Classic Inglewood|{0C211A02-3288-48DC-83CD-14BA41E362D6}|||
