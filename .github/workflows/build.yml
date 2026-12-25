@@ -84,6 +84,7 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force check | Out-Null
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          Add-Type -Namespace Native -Name Win -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr window, int how);'
           Invoke-WebRequest https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_Windows.zip -OutFile pluginval.zip
           Expand-Archive pluginval.zip pluginval
           Get-Content installer/products.txt | Where-Object { $_ -notmatch '^#' } | ForEach-Object {
@@ -96,6 +97,7 @@ jobs:
             $run = Start-Process $app -PassThru
             Start-Sleep 8
             (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 1
+            $run.Refresh(); [Native.Win]::ShowWindow($run.MainWindowHandle, 9) | Out-Null   # MinimizeAll took the app's own window down too
             (New-Object -ComObject WScript.Shell).AppActivate($run.Id) | Out-Null; Start-Sleep 2
             $area = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
             $shot = New-Object System.Drawing.Bitmap $area.Width, $area.Height
