@@ -260,13 +260,13 @@ struct Follower
 };
 
 // Two tubes sharing one long cathode resistor: the phase inverter that feeds a pair of power tubes. "a" gets the signal, "b" is held
-// still, and what comes out is the difference between the plates. Both plates sit in one network (its drive and out nodes).
+// still (or gets feedback, "other"), and what comes out is the difference between the plates. Both plates sit in one network (its drive and out nodes).
 struct Inverter
 {
     Device dev; double tail = 48200, junction = 47000, ia = 0.0, ib = 0.0, rest = 0.0, wasA = 0.0, wasB = 0.0;
-    void run (double signal, double openA, double openB, double Za, double Zb, double Zab)
+    void run (double signal, double openA, double openB, double Za, double Zb, double Zab, double other = 0.0)
     {
-        const double ga = rest + signal, gb = rest, sa = ia, sb = ib; ia = std::max (0.0, 2.0 * ia - wasA); ib = std::max (0.0, 2.0 * ib - wasB); wasA = sa; wasB = sb;   // start from where it was heading
+        const double ga = rest + signal, gb = rest + other, sa = ia, sb = ib; ia = std::max (0.0, 2.0 * ia - wasA); ib = std::max (0.0, 2.0 * ib - wasB); wasA = sa; wasB = sb;   // start from where it was heading
         struct Miss { Flow a, b; double fa, fb, size; };
         auto miss = [&] (double x, double y)
         {

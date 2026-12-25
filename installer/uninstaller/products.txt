@@ -52,3 +52,4 @@ ClassicDartford|Classic Dartford|Classic Dartford|{1FD58FDC-2B0B-4A7D-B9A8-08FC4
 GoldenBeast|Golden Beast|Golden Beast|{EB7B0803-7F37-46C9-BB6B-DF278B8217E0}|||
 Peggy|Peggy|Peggy|{FE729CB7-7D84-4A98-813C-43FBE32EB2C2}|||
 ClassicInglewood|Classic Inglewood|Classic Inglewood|{0C211A02-3288-48DC-83CD-14BA41E362D6}|||
+ClassicPetaluma|Classic Petaluma|Classic Petaluma|{8D6AD07B-C03E-44C0-96C6-0864D4FF1725}|||
