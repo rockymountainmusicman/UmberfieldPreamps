@@ -80,7 +80,7 @@ jobs:
       - name: Check the installed plugins and apps
         if: runner.os == 'Windows'
         shell: pwsh
-        timeout-minutes: 30
+        timeout-minutes: 45
         run: |
           New-Item -ItemType Directory -Force check | Out-Null
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
@@ -105,6 +105,10 @@ jobs:
             $shot.Save("$pwd\check\$file.png")
             if ($run.HasExited) { throw "The $name app closed by itself with $($run.ExitCode)" }
             Stop-Process $run
+
+            # maximize, restore, and drag the corner and the edge far past the screen, on the real window
+            Start-Sleep 1; pwsh -File installer\window-test.ps1 $app "$pwd\check\window-$file" *> "check\$file-window.txt"
+            if ($LASTEXITCODE -ne 0) { Write-Host "::warning::the window test of $name found something" }; Get-Content "check\$file-window.txt"
 
             $test = Start-Process pluginval\pluginval.exe -ArgumentList '--strictness-level', '10', '--validate-in-process', '--validate', "`"$vst3`"" -NoNewWindow -Wait -PassThru -RedirectStandardOutput "check\$file-pluginval.txt"
             Get-Content "check\$file-pluginval.txt" -Tail 8

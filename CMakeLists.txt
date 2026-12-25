@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.22)
 
 # All the preamps in one build. Each folder also builds by itself.
-project(UmberfieldPreamps VERSION 0.1.0 LANGUAGES C CXX)
+project(UmberfieldPreamps VERSION 0.1.1 LANGUAGES C CXX)
 
 include(FetchContent)
 FetchContent_Declare(
