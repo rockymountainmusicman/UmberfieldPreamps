@@ -1,0 +1,73 @@
+name: Build Mac
+
+# One installer for Intel and Apple Silicon Macs. Kept apart from build.yml because GitHub is short of Mac machines: when none is
+# free this run waits or fails by itself. Use "Re-run jobs" later, or Actions > Build Mac > Run workflow to try another machine.
+on:
+  push:
+  workflow_dispatch:
+    inputs:
+      machine:
+        description: GitHub Mac machine
+        type: choice
+        default: macos-15-intel
+        options: [macos-15-intel, macos-15, macos-latest]
+
+concurrency:
+  group: mac-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mac:
+    name: Mac
+    runs-on: ${{ inputs.machine || 'macos-15-intel' }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Configure
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
+
+      - name: Build
+        run: cmake --build build --config Release --parallel 4
+
+      - name: Tests
+        run: ctest --test-dir build -C Release --output-on-failure
+
+      - name: Mac installer
+        run: |
+          version=$(sed -nE 's/^project\(ClassicLinden VERSION ([0-9.]+).*/\1/p' CMakeLists.txt)
+          bash installer/mac/make-pkg.sh build/ClassicLinden_artefacts/Release ClassicLinden "Classic Linden" "$version"
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: ClassicLinden-Mac
+          path: dist/ClassicLinden-Mac.pkg
+
+      # the built installer on a real Mac: install, host the plugin in pluginval and Apple's auval, open the app, take its picture
+      - name: Check the installed plugins and app
+        timeout-minutes: 20
+        run: |
+          mkdir -p check
+          sudo installer -pkg dist/ClassicLinden-Mac.pkg -target /
+          app="/Applications/Umberfield Audio/Classic Linden.app"; vst3="/Library/Audio/Plug-Ins/VST3/Umberfield Audio/Classic Linden.vst3"
+          ls -d "$app" "$vst3" "/Library/Audio/Plug-Ins/Components/Classic Linden.component"
+
+          "$app/Contents/MacOS/Classic Linden" & pid=$!
+          sleep 12; screencapture -x check/app.png || true
+          kill -0 $pid || { echo "The app closed by itself"; exit 1; }
+          kill $pid
+
+          killall -9 AudioComponentRegistrar 2>/dev/null || true
+          auval -v aufx ClLi uFx1 > check/auval.txt 2>&1 || { tail -40 check/auval.txt; exit 1; }
+          tail -5 check/auval.txt
+
+          curl -sSfL -o pluginval.zip https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_macOS.zip
+          unzip -q pluginval.zip
+          pluginval.app/Contents/MacOS/pluginval --strictness-level 10 --validate-in-process --validate "$vst3" > check/pluginval.txt 2>&1 || { tail -40 check/pluginval.txt; exit 1; }
+          tail -5 check/pluginval.txt
+
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: check-Mac
+          path: check
