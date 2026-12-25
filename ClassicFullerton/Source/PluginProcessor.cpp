@@ -13,7 +13,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout FullertonProcessor::createLa
     auto pick = [&l] (const char* id, const char* name, StringArray names, int def) { l.add (std::make_unique<AudioParameterChoice> (ParameterID { id, 1 }, name, std::move (names), def)); };
     auto dial = [] (float v, int) { return String (v, 1); };
     auto dB = [] (float v, int) { return (v > 0.04f ? "+" : "") + String (v, 1) + " dB"; };
-    pick ("model", "Amp", { "Fullerton '57", "Juke Joint '55", "Dance Hall '58", "Boardwalk '64", "Ballroom '65" }, 0);
+    pick ("model", "Amp", { "Radio Shop '46", "Front Porch '55", "Juke Joint '55", "Fullerton '57", "Dance Hall '58", "Roadhouse '58", "Boardwalk '64", "Ballroom '65" }, 3);
     pick ("heart", "Heart", { "Tubes", "Fetzer" }, 1);
     pick ("jack", "Input Jack", { "1", "2" }, 0);
     add ("input", "Input", { -24.0f, 24.0f }, 0.0f, dB);
@@ -91,22 +91,29 @@ namespace
 {
 struct Factory { const char* name; float model, heart, volume, treble, middle, bass, bright, kick, kickDb; };
 const Factory factory[] {
-    { "The Classic Fullerton pedal",    0, 1, 5.0f, 5.0f, 5.0f, 5.0f, 0, 0, 10 },
-    { "Fullerton pedal, kicked hard",   0, 1, 6.5f, 5.5f, 5.0f, 5.0f, 0, 2, 12 },
-    { "Guitar: Small tweed, just warm", 0, 0, 4.0f, 5.5f, 5.0f, 5.0f, 0, 0, 10 },
-    { "Guitar: Small tweed, dimed",     0, 0, 9.0f, 4.0f, 5.0f, 5.0f, 0, 0, 10 },
-    { "Guitar: Juke joint crunch",      1, 0, 7.5f, 6.5f, 5.0f, 5.0f, 0, 0, 10 },
-    { "Guitar: Juke joint on fire",     1, 0, 9.5f, 6.0f, 5.0f, 5.0f, 0, 2, 10 },
-    { "Guitar: Dance hall rhythm",      2, 0, 6.0f, 6.0f, 5.0f, 4.5f, 1, 0, 10 },
-    { "Guitar: Dance hall, pushed",     2, 0, 8.5f, 5.5f, 5.0f, 4.0f, 0, 2, 10 },
-    { "Guitar: Boardwalk clean",        3, 0, 5.0f, 6.0f, 5.0f, 4.0f, 0, 0, 10 },
-    { "Guitar: Boardwalk breaking up",  3, 0, 8.0f, 5.5f, 5.0f, 3.0f, 0, 2, 10 },
-    { "Guitar: Ballroom sparkle",       4, 0, 4.5f, 6.0f, 5.5f, 4.0f, 1, 0, 10 },
-    { "Guitar: Ballroom, solo lift",    4, 0, 5.5f, 5.5f, 6.5f, 4.0f, 0, 1, 6 },
-    { "Bass: Dance hall, round",        2, 0, 5.0f, 3.5f, 5.0f, 6.5f, 0, 0, 10 },
-    { "Bass: Ballroom, clean and deep", 4, 0, 4.0f, 4.0f, 6.5f, 6.0f, 0, 0, 10 },
-    { "Bass: Small tweed growl",        0, 0, 7.0f, 3.0f, 5.0f, 5.0f, 0, 0, 10 },
-    { "Bass: Fetzer, straight in",      2, 1, 6.0f, 4.0f, 5.0f, 6.0f, 0, 0, 10 } };
+    { "The Classic Fullerton pedal",    3, 1, 5.0f, 5.0f, 5.0f, 5.0f, 0, 0, 10 },
+    { "Fullerton pedal, kicked hard",   3, 1, 6.5f, 5.5f, 5.0f, 5.0f, 0, 2, 12 },
+    { "Guitar: Small tweed, just warm", 3, 0, 4.0f, 5.5f, 5.0f, 5.0f, 0, 0, 10 },
+    { "Guitar: Small tweed, dimed",     3, 0, 9.0f, 4.0f, 5.0f, 5.0f, 0, 0, 10 },
+    { "Guitar: Juke joint crunch",      2, 0, 7.5f, 6.5f, 5.0f, 5.0f, 0, 0, 10 },
+    { "Guitar: Juke joint on fire",     2, 0, 9.5f, 6.0f, 5.0f, 5.0f, 0, 2, 10 },
+    { "Guitar: Dance hall rhythm",      4, 0, 6.0f, 6.0f, 5.0f, 4.5f, 1, 0, 10 },
+    { "Guitar: Dance hall, pushed",     4, 0, 8.5f, 5.5f, 5.0f, 4.0f, 0, 2, 10 },
+    { "Guitar: Boardwalk clean",        6, 0, 5.0f, 6.0f, 5.0f, 4.0f, 0, 0, 10 },
+    { "Guitar: Boardwalk breaking up",  6, 0, 8.0f, 5.5f, 5.0f, 3.0f, 0, 2, 10 },
+    { "Guitar: Ballroom sparkle",       7, 0, 4.5f, 6.0f, 5.5f, 4.0f, 1, 0, 10 },
+    { "Guitar: Ballroom, solo lift",    7, 0, 5.5f, 5.5f, 6.5f, 4.0f, 0, 1, 6 },
+    { "Guitar: Radio shop, sweet",      0, 0, 4.0f, 6.0f, 5.0f, 5.0f, 0, 0, 10 },
+    { "Guitar: Radio shop, all in",     0, 0, 8.5f, 7.0f, 5.0f, 5.0f, 0, 0, 10 },
+    { "Guitar: Front porch, evening",   1, 0, 4.0f, 5.0f, 5.0f, 5.0f, 0, 0, 10 },
+    { "Guitar: Front porch, wide open", 1, 0, 10.0f, 5.0f, 5.0f, 5.0f, 0, 2, 8 },
+    { "Guitar: Roadhouse clean",        5, 0, 4.0f, 6.0f, 5.5f, 4.5f, 1, 0, 10 },
+    { "Guitar: Roadhouse, Saturday",    5, 0, 7.5f, 6.0f, 6.0f, 4.0f, 1, 2, 10 },
+    { "Bass: Dance hall, round",        4, 0, 5.0f, 3.5f, 5.0f, 6.5f, 0, 0, 10 },
+    { "Bass: Roadhouse, four tens",     5, 0, 5.0f, 4.5f, 6.0f, 6.0f, 0, 0, 10 },
+    { "Bass: Ballroom, clean and deep", 7, 0, 4.0f, 4.0f, 6.5f, 6.0f, 0, 0, 10 },
+    { "Bass: Small tweed growl",        3, 0, 7.0f, 3.0f, 5.0f, 5.0f, 0, 0, 10 },
+    { "Bass: Fetzer, straight in",      4, 1, 6.0f, 4.0f, 5.0f, 6.0f, 0, 0, 10 } };
 }
 
 juce::StringArray FullertonProcessor::factoryNames() { juce::StringArray n; for (auto& f : factory) n.add (f.name); return n; }

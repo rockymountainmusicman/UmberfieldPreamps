@@ -3,7 +3,7 @@
 //   Normal      one tube, a Volume, and straight to the phase inverter
 //   Top Boost   one tube, Volume, a second tube, a cathode follower, then Treble and Bass
 // Both meet at the phase inverter, and the Cut control works across its two outputs. The output is what the power tubes would get.
-// Part values: JMI drawings OS/065 and OS/010, as transcribed by the Circuit Codex project (circuitcodex.com).
+// Part values: the factory drawings, as transcribed by the Circuit Codex project (circuitcodex.com).
 #include "AmpCore.h"
 
 namespace dartford
@@ -13,7 +13,7 @@ enum Plug { PlugTopBoost, PlugNormal, PlugBoth };
 struct Knobs { double normal = 0.5, boost = 0.5, treble = 0.5, bass = 0.5, cut = 0.3; };
 struct Params { Knobs knobs; int plug = PlugTopBoost; int kick = KickOff; double kickDb = 10.0, input = 1.0; bool lowJack = false; };
 
-// Top Boost tone circuit. Not a Fender ladder: the Bass pot's wiper goes to the 10k foot and its far end to ground.
+// Top Boost tone circuit. Not the usual American ladder: the Bass pot's wiper goes to the 10k foot and its far end to ground.
 inline int topBoost (amp::Net& n, int from, double treble, double bass)
 {
     const int hot = n.node(), out = n.node(), slope = n.node(), low = n.node(), foot = n.node();

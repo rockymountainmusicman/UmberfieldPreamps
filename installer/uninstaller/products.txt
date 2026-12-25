@@ -49,5 +49,5 @@ TheUlysses|The Ulysses|The Ulysses|{9070E738-525E-4CDC-AD13-F926A65CB3DD}|||
 TheBulbsTwo|The Bulbs Two|The Bulbs Two|{25A581FE-73B9-49D1-88BC-0274AF0DFDD1}|||
 ClassicFullerton|Classic Fullerton|Classic Fullerton|{6FAC08DF-8AFF-4DF6-B19F-683EB050A43A}|||
 ClassicDartford|Classic Dartford|Classic Dartford|{1FD58FDC-2B0B-4A7D-B9A8-08FC4C2DBB54}|||
-ClassicHanwell|Classic Hanwell|Classic Hanwell|{EB7B0803-7F37-46C9-BB6B-DF278B8217E0}|||
-ClassicLinden|Classic Linden|Classic Linden|{FE729CB7-7D84-4A98-813C-43FBE32EB2C2}|||
+GoldenBeast|Golden Beast|Golden Beast|{EB7B0803-7F37-46C9-BB6B-DF278B8217E0}|||
+Peggy|Peggy|Peggy|{FE729CB7-7D84-4A98-813C-43FBE32EB2C2}|||

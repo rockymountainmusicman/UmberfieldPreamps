@@ -54,7 +54,7 @@ target_sources(ClassicFullerton PRIVATE
     Source/UserPresets.h
     Source/Emblem.h
     Source/dsp/AmpCore.h
-    Source/dsp/FenderTone.h
+    Source/dsp/TweedTone.h
     Source/dsp/Fullerton.h)
 
 target_compile_definitions(ClassicFullerton PUBLIC

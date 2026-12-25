@@ -31,7 +31,7 @@ private:
     juce::ParameterAttachment link;
 };
 
-// The five amps as crate ends.
+// The eight amps as crate ends, in two rows.
 class Crates : public juce::Component
 {
 public:
@@ -55,7 +55,7 @@ private:
     struct Dial { juce::Slider s { juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::TextBoxBelow }; juce::Label name; std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> link; float x = 0, r = 0; };
     void timerCallback() override;
     int px (float v) const { return juce::roundToInt (v * scale); }
-    static constexpr int baseW = 1000, baseH = 680;
+    static constexpr int baseW = 1000, baseH = 734;
     float scale = 1.0f; int shownModel = -1;
     FullertonProcessor& proc;
     look::CrateLook lnf;

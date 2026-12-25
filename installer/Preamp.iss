@@ -1,5 +1,5 @@
 ; The Windows installer of one preamp (Inno Setup 6). installer/products.txt has the name, file and id of each one, and .github/workflows/build.yml
-; passes them in:  ISCC /DMyApp="Classic Linden" /DMyFile=ClassicLinden /DMyId=... /DMyVersion=...   All Umberfield Audio installers work alike:
+; passes them in:  ISCC /DMyApp="Peggy" /DMyFile=Peggy /DMyId=... /DMyVersion=...   All Umberfield Audio installers work alike:
 ;   VST3 plugin   C:\Program Files\Common Files\VST3\Umberfield Audio
 ;   app           C:\Program Files\Umberfield Audio\<name>, with a Desktop shortcut you can untick
 ; Versions from before the Umberfield Audio folder are removed first, so no plugin is there twice. Presets and settings are kept.

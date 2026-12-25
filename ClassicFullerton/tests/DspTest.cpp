@@ -6,7 +6,7 @@
 #include <vector>
 using namespace fullerton;
 using V = std::vector<double>;
-static const char* names[] = { "Fullerton '57", "Juke Joint '55", "Dance Hall '58", "Boardwalk '64", "Ballroom '65" };
+static const char* names[] = { "Radio Shop '46", "Front Porch '55", "Juke Joint '55", "Fullerton '57", "Dance Hall '58", "Roadhouse '58", "Boardwalk '64", "Ballroom '65" };
 static int bad = 0;
 static void check (bool ok, const char* what, double v) { std::printf ("%s  %-72s %.4g\n", ok ? "ok  " : "FAIL", what, v); if (! ok) ++bad; }
 static double db (double r) { return 20.0 * std::log10 (std::max (r, 1.0e-12)); }
@@ -20,7 +20,7 @@ static double rms (const V& y) { double s = 0; for (double v : y) s += v * v; re
 using Cx = std::complex<double>;
 struct Ac { std::vector<std::vector<Cx>> m; explicit Ac (int n) : m ((size_t) n, std::vector<Cx> ((size_t) n + 1)) {} void y (int a, int b, Cx v) { if (a) m[(size_t) a - 1][(size_t) a - 1] += v; if (b) m[(size_t) b - 1][(size_t) b - 1] += v; if (a && b) { m[(size_t) a - 1][(size_t) b - 1] -= v; m[(size_t) b - 1][(size_t) a - 1] -= v; } }
     Cx solve (int out) { const size_t n = m.size(); for (size_t i = 0; i < n; ++i) { size_t p = i; for (size_t r = i; r < n; ++r) if (std::abs (m[r][i]) > std::abs (m[p][i])) p = r; std::swap (m[i], m[p]); for (size_t r = 0; r < n; ++r) if (r != i) { const Cx f = m[r][i] / m[i][i]; for (size_t j = i; j <= n; ++j) m[r][j] -= f * m[i][j]; } } return m[(size_t) out - 1][n] / m[(size_t) out - 1][(size_t) out - 1]; } };
-static double ladderDb (double f, double t, double md, double b)           // Twin stack from a 38k source into 1M
+static double ladderDb (double f, double t, double md, double b)           // the largest stack, from a 38k source into 1M
 {
     const Cx s (0, 2 * amp::pi * f); auto G = [] (double r) { return Cx (1.0 / r); }; Ac a (6); using amp::audioTaper;   // 1 plate 2 hot 3 out 4 slope 5 low 6 mid
     a.y (1, 0, G (38.0e3)); a.m[0][6] = 1.0 / 38.0e3; a.y (1, 2, s * 250.0e-12); a.y (1, 4, G (100.0e3)); a.y (4, 5, s * 0.1e-6); a.y (4, 6, s * 0.047e-6);
@@ -30,12 +30,12 @@ static double ladderDb (double f, double t, double md, double b)           // Tw
 
 int main()
 {
-    // idle voltages against the figures printed on the factory drawings (Fullerton and Juke Joint: published measurements)
-    struct { double p1, p2; } chart[] = { { 170, 170 }, { 140, 167 }, { 140, 0 }, { 180, 0 }, { 260, 270 } };
+    // idle voltages against the figures printed on the factory drawings (Fullerton and Juke Joint: published measurements; the 1946 amp's drawing prints none)
+    struct { double p1, p2; } chart[] = { { 0, 0 }, { 150, 150 }, { 140, 167 }, { 170, 170 }, { 140, 0 }, { 150, 180 }, { 180, 0 }, { 260, 270 } };
     for (int m = 0; m < Models; ++m)
     {
         Params p; p.model = m; Channel c; c.prepare (192000, p); const auto i = c.idle(); std::printf ("      %s: plates %.0f and %.0f V, cathodes %.2f and %.2f V\n", names[m], i.plate1, i.plate2, i.cathode1, i.cathode2);
-        check (std::abs (i.plate1 / chart[m].p1 - 1) < 0.2, "first plate against the chart, within 20 %", i.plate1); if (chart[m].p2 > 0) check (std::abs (i.plate2 / chart[m].p2 - 1) < 0.2, "second plate against the chart, within 20 %", i.plate2);
+        if (chart[m].p1 > 0) check (std::abs (i.plate1 / chart[m].p1 - 1) < 0.2, "first plate against the chart, within 20 %", i.plate1); if (chart[m].p2 > 0) check (std::abs (i.plate2 / chart[m].p2 - 1) < 0.2, "second plate against the chart, within 20 %", i.plate2);
         double top = 0; for (int k = 0; k < 20000; ++k) top = std::max (top, std::abs (c.process (0))); check (top < 1.0e-4, "silence stays silent from the first sample", top);
     }
     {   Params p; p.fetzer = true; Channel c; c.prepare (192000, p); check (std::abs (c.idle().plate1 - 5.93) < 0.3, "Fetzer drain volts (their rule says 5.93)", c.idle().plate1); }
@@ -44,20 +44,21 @@ int main()
         double worst = 0;
         for (double t : { 0.0, 0.5, 1.0 }) for (double md : { 0.0, 0.5, 1.0 }) for (double b : { 0.0, 0.5, 1.0 }) for (double f : { 60.0, 400.0, 2000.0, 8000.0 })
         {
-            amp::Net n; n.clear(); const int src = n.node(); n.R (src, 0, 38.0e3); fendertone::Knobs k; k.treble = t; k.middle = md; k.bass = b;
-            const int o = fendertone::ladder (n, src, k, {}); n.R (o, 0, 1.0e6); n.drive = src; n.out = n.tap = o; const double sr = 192000; n.solve (1 / sr); n.startSettling(); V y (38400);
+            amp::Net n; n.clear(); const int src = n.node(); n.R (src, 0, 38.0e3); tweedtone::Knobs k; k.treble = t; k.middle = md; k.bass = b;
+            const int o = tweedtone::ladder (n, src, k, {}); n.R (o, 0, 1.0e6); n.drive = src; n.out = n.tap = o; const double sr = 192000; n.solve (1 / sr); n.startSettling(); V y (38400);
             for (size_t i = 0; i < y.size(); ++i) { const double in = std::sin (2 * amp::pi * f * (double) i / sr) / 38.0e3; n.listen(); y[i] = n.openOut (in); n.finish (in, 0); }
             worst = std::max (worst, std::abs (db (tone (y, f, sr)) - ladderDb (f, t, md, b)));
         }
         check (worst < 0.1, "tone stack against circuit theory, worst of 108 points, dB", worst);
     }
     {   // each knob does what its name says
-        auto dif = [] (int m, double fendertone::Knobs::* k, double f) { Params p; p.model = m; p.knobs.*k = 0.9; const double hi = small (p, f); p.knobs.*k = 0.1; return hi - small (p, f); };
-        using K = fendertone::Knobs;
-        for (int m = 0; m < Models; ++m) { const double d = dif (m, &K::treble, 6000); check (d > 10, "Treble or Tone, 1 to 9, at 6 kHz, dB", d); }
-        for (int m : { 2, 3, 4 }) { const double d = dif (m, &K::bass, 80); check (d > 6, "Bass, 1 to 9, at 80 Hz, dB", d); }
-        check (dif (4, &K::middle, 500) > 4, "Middle on the Ballroom, 1 to 9, at 500 Hz, dB", dif (4, &K::middle, 500));
-        for (int m : { 2, 3, 4 }) { Params p; p.model = m; p.knobs.volume = 0.3; const double a = small (p, 8000); p.knobs.bright = true; const double d = small (p, 8000) - a; check (d > 2, "Bright at 8 kHz with Volume at 3, dB", d); }
+        auto dif = [] (int m, double tweedtone::Knobs::* k, double f) { Params p; p.model = m; p.knobs.*k = 0.9; const double hi = small (p, f); p.knobs.*k = 0.1; return hi - small (p, f); };
+        using K = tweedtone::Knobs;
+        for (int m : { 2, 3, 4, 5, 6, 7 }) { const double d = dif (m, &K::treble, 6000); check (d > (m == Four58 ? 6 : 10), "Treble or Tone, 1 to 9, at 6 kHz, dB", d); }
+        { Params p; p.model = Wood46; const double mid = small (p, 6000); p.knobs.treble = 0; const double d = mid - small (p, 6000); check (d > 10, "Tone on the 1946 amp, 0 to 5, at 6 kHz, dB", d); }
+        for (int m : { 4, 5, 6, 7 }) { const double d = dif (m, &K::bass, 80); check (d > 6, "Bass, 1 to 9, at 80 Hz, dB", d); }
+        for (int m : { 5, 7 }) { const double d = dif (m, &K::middle, 500); check (d > 4, "Middle, 1 to 9, at 500 Hz, dB", d); }
+        for (int m : { 4, 5, 6, 7 }) { Params p; p.model = m; p.knobs.volume = 0.3; const double a = small (p, 8000); p.knobs.bright = true; const double d = small (p, 8000) - a; check (d > 2, "Bright at 8 kHz with Volume at 3, dB", d); }
     }
     for (int m = 0; m < Models; ++m)
     {
@@ -76,12 +77,12 @@ int main()
         {
             Params p; p.model = m; p.fetzer = h > 0; p.knobs.volume = 0.3; const double a = dirt (p); p.knobs.volume = 1; const double b = dirt (p); p.knobs.volume = 0.6; const double c = dirt (p); p.kick = KickBoost; const double d = dirt (p); p.kick = KickPush; const double e = dirt (p);
             std::printf ("      %s, %s: distortion %.1f %% at 3, %.1f at 6, %.1f at 10; Boost %.1f, Push %.1f\n", names[m], h ? "Fetzer" : "tubes", a, c, b, d, e);
-            check (h > 0 || b > a, "Volume brings distortion", b); check (std::abs (d - c) < 0.05 && e > 1.5 * c, "Boost stays clean, Push breaks up", e);
+            check (h > 0 || b > a, "Volume brings distortion", b); check (std::abs (d - c) < 0.05 && e > (m == Wood46 && h == 0 ? 1.1 : 1.5) * c, "Boost stays clean, Push breaks up", e);
         }
     }
     {   // flipping the amps does not jump in loudness: a plucked chord at the starting knobs
         V g (48000 * 2); const double fs[] = { 82.4, 123.5, 164.8, 207.7, 246.9, 329.6 }; for (int k = 0; k < 6; ++k) for (size_t i = (size_t) k * 2400; i < g.size(); ++i) { const double t = ((double) i - k * 2400.0) / 48000; for (int q = 1; q < 14; ++q) g[i] += 0.07 * std::sin (2 * amp::pi * fs[k] * q * t) * std::sin (q * 0.6) / q * std::exp (-t * (1.5 + 0.5 * q)); }
-        double lo = 99, hi = -99; for (int h = 0; h < 2; ++h) for (int m = 0; m < Models; ++m) { Params p; p.model = m; p.fetzer = h > 0; const double d = db (rms (run (g, p, 48000)) / rms (g)); lo = std::min (lo, d); hi = std::max (hi, d); }
+        double lo = 99, hi = -99; for (int h = 0; h < 2; ++h) for (int m = 0; m < Models; ++m) { Params p; p.model = m; p.fetzer = h > 0; const double d = db (rms (run (g, p, 48000)) / rms (g)); std::printf ("      %s, %s: %.2f dB\n", names[m], h ? "Fetzer" : "tubes", d); lo = std::min (lo, d); hi = std::max (hi, d); }
         std::printf ("      a chord at the starting knobs: %.1f to %.1f dB against bypass\n", lo, hi); check (hi - lo < 6 && lo > -6 && hi < 6, "loudness spread between the amps, dB", hi - lo);
     }
     {   const V x = sine (48000, 330, 0.4, 0.3); double d = 0; for (int m = 0; m < Models; ++m) { Params p; p.model = m; const V a = run (x, p, 48000, 1), b = run (x, p, 48000, 480); for (size_t i = 0; i < a.size(); ++i) d = std::max (d, std::abs (a[i] - b[i])); } check (d < 1e-12, "same sound at any block size", d); }

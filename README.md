@@ -4,13 +4,13 @@ Amp style preamp plugins by Umberfield Audio. Each is a VST3, Audio Unit (Mac) a
 
 | Preamp | Amps inside |
 |---|---|
-| [Classic Fullerton](ClassicFullerton) | Fender style |
-| [Classic Dartford](ClassicDartford) | Vox AC30 style |
-| [Classic Hanwell](ClassicHanwell) | Marshall style |
-| [Classic Linden](ClassicLinden) | Ampeg style |
+| [Classic Fullerton](ClassicFullerton) | Eight American amps, 1946 to 1965, tweed and black panel |
+| [Classic Dartford](ClassicDartford) | The British 30 watt chime amp of 1964 |
+| [Golden Beast](GoldenBeast) | Three British stage amps, 1964 to 1982 |
+| [Peggy](Peggy) | Three New York and New Jersey amps, 1961 to 1968, for guitar and bass |
 
-They model the preamp only. Follow them with a power stage and a speaker cabinet (The Bulbs, then Cabby), or a real amp. Names of real amps only
-say which circuits were studied; no maker is connected with these plugins.
+They model the preamp only. Follow them with a power stage and a speaker cabinet (The Bulbs, then Cabby), or a real amp. No amp maker is
+connected with these plugins.
 
 ## Build
 ```

@@ -31,12 +31,13 @@ inline double sigmoid (double x) { return x > 30.0 ? 1.0 : x < -30.0 ? 0.0 : 1.0
 
 //==============================================================================
 // Node 0 is ground. "drive" is where a tube's plate (or cathode) puts its current, "out" is where the next grid listens.
+// "tap" can listen and take current too, for two tubes that meet at a third one's grid; "tapB" and "tapC" only listen.
 class Net
 {
 public:
-    static constexpr int MaxNodes = 14, MaxCaps = 9;
+    static constexpr int MaxNodes = 14, MaxCaps = 9, Ports = 5;
 
-    void clear() { n = 1; caps = 0; for (auto& r : g) r.fill (0.0); feed.fill (0.0); drive = out = tap = tapB = 1; }
+    void clear() { n = 1; caps = 0; for (auto& r : g) r.fill (0.0); feed.fill (0.0); drive = out = tap = tapB = tapC = 1; }
     int node() { return n++; }
     void R (int a, int b, double ohms) { stamp (g, a, b, 1.0 / std::max (ohms, 1.0)); }
     void C (int a, int b, double farads) { ca[(size_t) caps] = a; cb[(size_t) caps] = b; cf[(size_t) caps++] = farads; }
@@ -51,37 +52,38 @@ public:
         for (int i = 1; i < n; ++i) m[(size_t) i][(size_t) i] += 1.0e-13;
         Mat inv {}; invert (m, inv);
         auto z = [&inv] (int a, int b) { return a == 0 || b == 0 ? 0.0 : inv[(size_t) a][(size_t) b]; };
-        const int ports[4] = { drive, out, tap, tapB };
-        for (int p = 0; p < 4; ++p)
+        const int ports[Ports] = { drive, out, tap, tapB, tapC };
+        for (int p = 0; p < Ports; ++p)
         {
             for (int k = 0; k < caps; ++k) portCap[(size_t) p][(size_t) k] = z (ports[p], ca[(size_t) k]) - z (ports[p], cb[(size_t) k]);
             portDc[(size_t) p] = 0.0; for (int j = 1; j < n; ++j) portDc[(size_t) p] += z (ports[p], j) * feed[(size_t) j];
-            for (int q = 0; q < 2; ++q) portZ[(size_t) p][(size_t) q] = z (ports[p], ports[q]);
+            for (int q = 0; q < 3; ++q) portZ[(size_t) p][(size_t) q] = z (ports[p], ports[q]);
         }
         for (int c = 0; c < caps; ++c)
         {
             const int a = ca[(size_t) c], b = cb[(size_t) c];
             for (int k = 0; k < caps; ++k) capCap[(size_t) c][(size_t) k] = z (a, ca[(size_t) k]) - z (a, cb[(size_t) k]) - z (b, ca[(size_t) k]) + z (b, cb[(size_t) k]);
             capDc[(size_t) c] = 0.0; for (int j = 1; j < n; ++j) capDc[(size_t) c] += (z (a, j) - z (b, j)) * feed[(size_t) j];
-            for (int q = 0; q < 2; ++q) capZ[(size_t) c][(size_t) q] = z (a, ports[q]) - z (b, ports[q]);
+            for (int q = 0; q < 3; ++q) capZ[(size_t) c][(size_t) q] = z (a, ports[q]) - z (b, ports[q]);
         }
     }
 
     // One sample: listen() finds what the ports would do with no current pushed in, finish() takes the real currents and moves on.
-    void listen() { for (int p = 0; p < 4; ++p) { double v = portDc[(size_t) p]; for (int k = 0; k < caps; ++k) v += portCap[(size_t) p][(size_t) k] * hist[(size_t) k]; open[(size_t) p] = v; } }
-    double openDrive (double iOut = 0.0) const { return open[0] + portZ[0][1] * iOut; }
-    double openOut (double iDrive, double iOut = 0.0) const { return open[1] + portZ[1][0] * iDrive + portZ[1][1] * iOut; }
+    void listen() { for (int p = 0; p < Ports; ++p) { double v = portDc[(size_t) p]; for (int k = 0; k < caps; ++k) v += portCap[(size_t) p][(size_t) k] * hist[(size_t) k]; open[(size_t) p] = v; } }
+    double openDrive (double iOut = 0.0, double iTap = 0.0) const { return open[0] + portZ[0][1] * iOut + portZ[0][2] * iTap; }
+    double openOut (double iDrive, double iOut = 0.0, double iTap = 0.0) const { return open[1] + portZ[1][0] * iDrive + portZ[1][1] * iOut + portZ[1][2] * iTap; }
     double driveOhms() const { return portZ[0][0]; }
     double outOhms() const { return portZ[1][1]; }
+    double tapOhms() const { return portZ[2][2]; }
     double tapVolts (double iDrive, double iOut) const { return open[2] + portZ[2][0] * iDrive + portZ[2][1] * iOut; }
     double tapBVolts (double iDrive, double iOut) const { return open[3] + portZ[3][0] * iDrive + portZ[3][1] * iOut; }
     double betweenOhms() const { return portZ[0][1]; }
-    void finish (double iDrive, double iOut)                // currents INTO the nodes
+    void finish (double iDrive, double iOut, double iTap = 0.0)          // currents INTO the nodes
     {
         std::array<double, MaxCaps> v;
         for (int c = 0; c < caps; ++c)
         {
-            double x = capDc[(size_t) c] + capZ[(size_t) c][0] * iDrive + capZ[(size_t) c][1] * iOut;
+            double x = capDc[(size_t) c] + capZ[(size_t) c][0] * iDrive + capZ[(size_t) c][1] * iOut + capZ[(size_t) c][2] * iTap;
             for (int k = 0; k < caps; ++k) x += capCap[(size_t) c][(size_t) k] * hist[(size_t) k];
             v[(size_t) c] = x;
         }
@@ -90,7 +92,9 @@ public:
     void startSettling() { hist.fill (0.0); }
     void startRunning() { for (int c = 0; c < caps; ++c) hist[(size_t) c] = gc[(size_t) c] * idle[(size_t) c]; }   // call after solve (dt)
 
-    int drive = 1, out = 1, tap = 1, tapB = 1;
+    int drive = 1, out = 1, tap = 1, tapB = 1, tapC = 1;
+    double port (int p) const { return open[(size_t) p]; }                          // what a port would do alone, and how current at another moves it
+    double ohms (int p, int from) const { return portZ[(size_t) p][(size_t) from]; }
 
 private:
     using Mat = std::array<std::array<double, MaxNodes>, MaxNodes>;
@@ -116,10 +120,10 @@ private:
     std::array<int, MaxCaps> ca {}, cb {};
     std::array<double, MaxCaps> cf {}, gc {}, hist {}, idle {}, capDc {};
     std::array<std::array<double, MaxCaps>, MaxCaps> capCap {};
-    std::array<std::array<double, 2>, MaxCaps> capZ {};
-    std::array<std::array<double, MaxCaps>, 4> portCap {};
-    std::array<std::array<double, 2>, 4> portZ {};
-    std::array<double, 4> portDc {}, open {};
+    std::array<std::array<double, 3>, MaxCaps> capZ {};
+    std::array<std::array<double, MaxCaps>, Ports> portCap {};
+    std::array<std::array<double, 3>, Ports> portZ {};
+    std::array<double, Ports> portDc {}, open {};
 };
 
 //==============================================================================
@@ -127,9 +131,10 @@ struct Flow { double i, dp, dg; };                          // current, and its 
 
 struct Device
 {
-    bool jfet = false;
+    bool jfet = false, pentode = false;
     double mu = 100.0, kg = 657.962, kp = 679.774, kvb = 25690.8;       // Koren's triode, exponent 1.5
     double vp = 0.75, idss = 0.35e-3;                                    // JFET: pinch-off volts and full current
+    double screen = 0.0, kg2 = 1219.15;                                  // pentode: volts on the second grid, and how much current it takes
     double miller = 1.7e-12, stray = 1.6e-12 + 6.0e-12;                  // grid to plate, and grid to everything else
 
     Flow plate (double vpk, double vgk) const
@@ -142,11 +147,17 @@ struct Device
             if (vpk >= u) return { k * u * u, 1.0e-9, 2.0 * k * u };
             return { k * (2.0 * u - vpk) * vpk, 2.0 * k * (u - vpk) + 1.0e-9, 2.0 * k * vpk };
         }
+        if (pentode)
+        {
+            const double v2 = std::max (screen, 1.0), a = kp * (1.0 / mu + vgk / v2); double sp, sg; if (a > 30.0) { sp = a; sg = 1.0; } else if (a < -30.0) return { 0.0, 1.0e-9, 0.0 }; else softTable.get (a, sp, sg);
+            const double E = v2 / kp * sp, q = std::sqrt (E) / kg, t = std::atan (vpk / 30.0); return { E * q * t, E * q * 30.0 / (900.0 + vpk * vpk) + 1.0e-9, 1.5 * q * sg * t };
+        }
         const double r2 = 1.0 / (kvb + vpk * vpk), r = std::sqrt (r2), a = kp * (1.0 / mu + vgk * r);
         double sp, sg; if (a > 30.0) { sp = a; sg = 1.0; } else if (a < -30.0) return { 0.0, 1.0e-9, 0.0 }; else softTable.get (a, sp, sg);
         const double E = vpk / kp * sp, q = std::sqrt (E) / kg;
         return { E * q, 1.5 * q * std::max (0.0, sp / kp - sg * vgk * vpk * vpk * r * r2) + 1.0e-9, 1.5 * q * vpk * sg * r };
     }
+    double screenCurrent (double vgk) const { const double u = std::max (0.0, screen / mu + vgk); return u * std::sqrt (u) / kg2; }
     // current into the grid once it goes positive (triode: Dempwolf and Zoelzer's measured 12AX7), or through the JFET's gate junction
     Flow grid (double vgk) const
     {
@@ -157,6 +168,15 @@ struct Device
 };
 inline Device tube12AX7() { return {}; }
 inline Device tube12AY7() { Device d; d.mu = 44.0; d.kg = 950.56; d.kp = 190.465; d.kvb = 300.0; d.miller = 1.3e-12; d.stray = 1.3e-12 + 6.0e-12; return d; }
+inline Device triode (double mu, double kg, double kp, double kvb, double miller, double stray) { Device d; d.mu = mu; d.kg = kg; d.kp = kp; d.kvb = kvb; d.miller = miller; d.stray = stray + 6.0e-12; return d; }
+inline Device tube6SL7() { return triode (70.0, 1026.61, 245.193, 300.0, 2.8e-12, 3.0e-12); }
+inline Device tube6SC7() { return triode (70.0, 1297.76, 227.513, 300.0, 2.0e-12, 2.0e-12); }          // these two fitted to the data sheets' figures; capacitances are typical ones
+inline Device tube6N7() { return triode (35.0, 1304.76, 181.599, 300.0, 3.0e-12, 3.0e-12); }
+inline Device tube6CG7() { return triode (20.0, 1134.77, 127.155, 300.0, 4.0e-12, 2.3e-12); }
+inline Device tube12AU7() { return triode (17.0, 1573.62, 92.0856, 300.0, 1.5e-12, 1.6e-12); }
+inline Device tube6SN7() { return triode (20.0, 1134.77, 127.155, 300.0, 3.8e-12, 2.8e-12); }
+inline Device tube7199T() { return triode (17.0, 1240.87, 65.1006, 300.0, 2.0e-12, 2.3e-12); }
+inline Device tube7199P() { Device d = triode (35.8841, 492.483, 208.631, 30.0, 0.06e-12, 5.0e-12); d.pentode = true; d.kg2 = 1219.15; return d; }
 inline Device fetzerJ201() { Device d; d.jfet = true; d.miller = 1.3e-12; d.stray = 10.0e-12; return d; }
 // the Fetzer Valve's two rules: source and drain resistor from the JFET's own pinch-off and current
 inline double fetzerSource (const Device& d) { return 0.83 * d.vp / d.idss; }
@@ -176,19 +196,19 @@ inline double gridVolts (const Device& d, double open, double ohms, double catho
 }
 
 //==============================================================================
-class Cathode                                               // the resistor under a tube, and the capacitor across it
+class Cathode                                               // the resistor under a tube, and the capacitor across it (with a resistor in series with that, if there is one)
 {
 public:
-    void set (double r, double c) { ohms = r; farads = c; }
-    void step (double dt) { if (dt <= 0.0 || farads <= 0.0) { z = ohms; gc = 0.0; } else { gc = 2.0 * farads / dt; z = 1.0 / (1.0 / ohms + gc); } }
-    double open() const { return z * hist; }
+    void set (double r, double c, double inSeries = 0.0) { ohms = r; farads = c; series = inSeries; }
+    void step (double dt) { if (dt <= 0.0 || farads <= 0.0) { z = ohms; gc = 0.0; } else { half = 0.5 * dt / farads; gc = 1.0 / (series + half); z = 1.0 / (1.0 / ohms + gc); } }
+    double open() const { return z * gc * hist; }
     double impedance() const { return z; }
     double volts = 0.0;
-    void finish (double i) { volts = z * (hist + i); if (gc > 0.0) hist = 2.0 * gc * volts - hist; }
+    void finish (double i) { volts = z * (gc * hist + i); if (gc > 0.0) hist += 2.0 * half * gc * (volts - hist); }       // hist is what the capacitor will hold
     void startSettling() { hist = 0.0; }
-    void startRunning() { hist = gc * volts; }
+    void startRunning() { hist = volts; }
 private:
-    double ohms = 1500, farads = 0, z = 1500, gc = 0, hist = 0;
+    double ohms = 1500, farads = 0, series = 0, z = 1500, gc = 0, half = 0, hist = 0;
 };
 
 struct Stage
@@ -267,6 +287,37 @@ struct Inverter
         }
     }
     void settle() { rest += 0.5 * (junction * (ia + ib) - rest); }        // at idle the grids rest on the tail's upper end
+};
+
+// Any two tubes that pull on each other: through a shared cathode, or because one plate feeds the other's grid. Every pin is a wire:
+// its volts with both tubes silent, and how far each tube's current moves it. Grid current is solved along with the rest.
+struct Wire { double open = 0.0, a = 0.0, b = 0.0; double at (double x, double y) const { return open + a * x + b * y; } };
+struct Duo
+{
+    Device A, B; double ia = 0.0, ib = 0.0, wasA = 0.0, wasB = 0.0, igA = 0.0, igB = 0.0, gA = 0.0, gB = 0.0;
+    void run (const Wire& pA, const Wire& gridA, double ohmsA, const Wire& kA, const Wire& pB, const Wire& gridB, double ohmsB, const Wire& kB)
+    {
+        struct Miss { Flow a, b; double sa, sb, fa, fb, size; };
+        auto miss = [&] (double x, double y)
+        {
+            Miss m; const double ka = kA.at (x, y), kb = kB.at (x, y); gA = gridVolts (A, gridA.at (x, y), ohmsA, ka, igA); gB = gridVolts (B, gridB.at (x, y), ohmsB, kb, igB);
+            m.sa = igA > 0.0 ? 1.0 / (1.0 + ohmsA * A.grid (gA - ka).dg) : 1.0; m.sb = igB > 0.0 ? 1.0 / (1.0 + ohmsB * B.grid (gB - kb).dg) : 1.0;
+            m.a = A.plate (pA.at (x, y) - ka, gA - ka); m.b = B.plate (pB.at (x, y) - kb, gB - kb); m.fa = m.a.i - x; m.fb = m.b.i - y; m.size = std::abs (m.fa) + std::abs (m.fb); return m;
+        };
+        const double sa = ia, sb = ib; ia = std::max (0.0, 2.0 * ia - wasA); ib = std::max (0.0, 2.0 * ib - wasB); wasA = sa; wasB = sb; auto m = miss (ia, ib);
+        for (int n = 0; n < 40; ++n)
+        {
+            const double aa = 1.0 - m.a.dp * (pA.a - kA.a) - m.a.dg * m.sa * (gridA.a - kA.a), ab = -m.a.dp * (pA.b - kA.b) - m.a.dg * m.sa * (gridA.b - kA.b),
+                         ba = -m.b.dp * (pB.a - kB.a) - m.b.dg * m.sb * (gridB.a - kB.a), bb = 1.0 - m.b.dp * (pB.b - kB.b) - m.b.dg * m.sb * (gridB.b - kB.b);
+            const double det = aa * bb - ab * ba; double da = (m.fa * bb - m.fb * ab) / det, db = (m.fb * aa - m.fa * ba) / det;
+            for (int half = 0;; ++half)
+            {
+                const double x = std::max (0.0, ia + da), y = std::max (0.0, ib + db), moved = std::abs (x - ia) + std::abs (y - ib); const auto next = miss (x, y);
+                if (next.size <= m.size || half == 12) { ia = x; ib = y; m = next; if (moved < 5.0e-8) return; break; }
+                da *= 0.5; db *= 0.5;
+            }
+        }
+    }
 };
 
 //==============================================================================

@@ -1,36 +1,39 @@
 #pragma once
-// Classic Fullerton: the preamps of five Fender-style amps, 1955 to 1965, solved from their circuits. JUCE-free.
-// Each is two gain stages with the amp's own tone and volume circuit between them; the big tweed has a cathode follower and its
+// Classic Fullerton: the preamps of eight American amps, 1946 to 1965, solved from their circuits. JUCE-free.
+// Each is two gain stages with the amp's own tone and volume circuit between them; the two big tweeds have a cathode follower and its
 // tone circuit after that. The output is what each amp sends to its power stage. "Fetzer" puts a J201 JFET on 9 volts in every
 // tube socket, biased by the Fetzer Valve's rules, with the same tone circuits around it: an amp in a pedal.
-#include "FenderTone.h"
+#include "TweedTone.h"
 
 namespace fullerton
 {
-enum Model { Small57, Wide55, Big58, Black64, Twin65, Models };
+enum Model { Wood46, Champ55, Wide55, Small57, Big58, Four58, Black64, Twin65, Models };
 using amp::KickOff; using amp::KickBoost; using amp::KickPush;
 
 struct Params
 {
-    int model = Small57; bool fetzer = false; fendertone::Knobs knobs;
+    int model = Small57; bool fetzer = false; tweedtone::Knobs knobs;
     int kick = KickOff; double kickDb = 10.0, input = 1.0; bool lowJack = false;
 };
 
 struct Spec
 {
-    amp::Device v1, v2; double supply = 250, plate1 = 100.0e3, plate2 = 100.0e3, k1 = 1500, c1 = 25.0e-6, k2 = 1500, c2 = 25.0e-6, follower = 0; double level = 1.0;
+    amp::Device v1, v2; double supply = 250, plate1 = 100.0e3, plate2 = 100.0e3, k1 = 1500, c1 = 25.0e-6, k2 = 1500, c2 = 25.0e-6, follower = 0; bool feedback = false; double level = 1.0;
 };
 
 inline Spec spec (int model, bool fetzer)
 {
     // output level: a picked guitar comes out about as loud as it went in, with every amp at its starting knobs (see tests)
-    static constexpr double tubeLevel[Models] = { 0.0061, 0.00435, 0.137, 0.0416, 0.0474 }, fetzerLevel[Models] = { 0.246, 0.198, 2.78, 3.56, 5.02 };
+    static constexpr double tubeLevel[Models] = { 0.00541, 0.00809, 0.00435, 0.0061, 0.137, 0.0524, 0.0416, 0.0474 }, fetzerLevel[Models] = { 0.0879, 0.358, 0.198, 0.246, 2.78, 2.016, 3.56, 5.02 };
     Spec s; s.v1 = s.v2 = amp::tube12AX7();
     switch (model)
     {
+        case Wood46:  s.v1 = amp::tube6SC7(); s.v2 = amp::tube6N7(); s.supply = 175; s.plate1 = 250.0e3; s.plate2 = 120.0e3; s.k1 = 3000; s.c1 = 5.0e-6; s.k2 = 10000; s.c2 = 5.0e-6; break;   // halves of shared cathodes
+        case Champ55: s.supply = 260; s.k2 = 1.0 / (1.0 / 1500.0 + 1.0 / 22000.0); s.c2 = 0.0; break;
         case Small57: s.k2 = 1.0 / (1.0 / 1500.0 + 1.0 / 22000.0); s.c2 = 0.0; break;           // no capacitor on the second cathode; the 22k goes to the speaker
         case Wide55:  s.v1 = amp::tube12AY7(); s.k1 = 1640; s.c1 = 12.5e-6; break;               // half of a shared 820 ohms and 25 uF
-        case Big58:   s.v1 = amp::tube12AY7(); s.k1 = 1640; s.c1 = 12.5e-6; s.supply = 280; s.follower = 100.0e3; break;
+        case Big58:   s.v1 = amp::tube12AY7(); s.k1 = 1640; s.c1 = 12.5e-6; s.supply = 280; s.follower = 100.0e3; s.feedback = true; break;
+        case Four58:  s.v1 = amp::tube12AY7(); s.k1 = 1640; s.c1 = 125.0e-6; s.k2 = 820; s.c2 = 0.0; s.supply = 325; s.follower = 100.0e3; break;
         case Black64: s.supply = 280; s.k2 = 1640; s.c2 = 12.5e-6; break;
         default:      s.supply = 410; s.k2 = 1640; s.c2 = 12.5e-6; break;
     }
@@ -61,10 +64,11 @@ public:
 
     double process (double x)                               // volts in, output level out
     {
-        // both 68k in parallel at jack 1; at jack 2 they halve the signal and act as 34k just the same
-        const double g1 = amp::gridVolts (first.dev, low ? 0.5 * x : x, 34.0e3, first.k.volts, ig1);
+        // both 68k in parallel at jack 1; at jack 2 they halve the signal and act as 34k just the same. The 1946 amp's jack 1 is its microphone
+        // input, straight to the grid, and jack 2 the instrument input, through a pair of 75k
+        const double g1 = amp::gridVolts (first.dev, low ? 0.5 * x : x, model != Wood46 ? 34.0e3 : low ? 37.5e3 : 5.0e3, first.k.volts, ig1);
         a.listen(); const double i1 = first.run (g1, a.openDrive (into2), a.driveOhms());
-        const double fb = s.follower > 0 ? tapNow / 4.7e6 : 0.0; double ig = 0.0;
+        const double fb = s.feedback ? tapNow / 4.7e6 : 0.0; double ig = 0.0;
         const double g2 = amp::gridVolts (second().dev, a.openOut (-i1, fb), a.outOhms(), second().k.volts, ig); into2 = fb - ig; a.finish (-i1, into2);
         heat = std::max ({ heat, std::abs (g1) / bias1, std::abs (g2) / bias2 });
         b.listen(); double out;
@@ -96,20 +100,24 @@ private:
         a.clear(); const int p1 = a.node(); a.supply (p1, s.supply, s.plate1); int g = 0;
         switch (model)
         {
-            case Small57: g = fendertone::smallTweed (a, p1, now); break;
-            case Wide55:  g = fendertone::wideTweed (a, p1, now); break;
-            case Big58:   g = fendertone::bigTweedVolume (a, p1, now); a.R (g, 0, 4.7e6); break;
-            default:      g = fendertone::blackface (a, p1, now, model == Twin65); break;
+            case Wood46:  g = tweedtone::woodVolume (a, p1, now); break;
+            case Champ55: g = tweedtone::champVolume (a, p1, now); break;
+            case Small57: g = tweedtone::smallTweed (a, p1, now); break;
+            case Wide55:  g = tweedtone::wideTweed (a, p1, now); break;
+            case Big58:   g = tweedtone::bigTweedVolume (a, p1, now); a.R (g, 0, 4.7e6); break;
+            case Four58:  g = tweedtone::bigTweedVolume (a, p1, now); break;
+            default:      g = tweedtone::blackface (a, p1, now, model == Twin65); break;
         }
         a.drive = p1; a.out = a.tap = g;
-        a.C (g, 0, second().dev.stray + second().dev.miller * (s.v2.jfet ? 6.0 : s.c2 > 0 ? 61.0 : 38.0));      // the tube's own capacitance, grown by its gain
+        a.C (g, 0, second().dev.stray + second().dev.miller * (s.v2.jfet ? 6.0 : model == Wood46 ? 28.0 : s.c2 > 0 ? 61.0 : 38.0));      // the tube's own capacitance, grown by its gain
 
         b.clear(); const int p2 = b.node(); b.drive = p2;
-        if (s.follower > 0) { b.R (p2, 0, s.follower); int tap = 0; b.out = fendertone::bigTweedTone (b, p2, now, tap); b.tap = tap; b.C (b.out, 0, 110.0e-12); }
+        if (s.follower > 0) { b.R (p2, 0, s.follower); int tap = 0; if (model == Big58) { b.out = tweedtone::bigTweedTone (b, p2, now, tap); b.tap = tap; } else { b.out = b.tap = tweedtone::fourTenTone (b, p2, now); b.R (b.out, 0, 2.0e6); } b.C (b.out, 0, 110.0e-12); }
         else
         {
             b.supply (p2, s.supply, s.plate2); const int o = b.node(); b.out = b.tap = o;
-            if (model == Small57) { b.C (p2, o, 0.02e-6); b.R (o, 0, 220.0e3); }
+            if (model == Wood46) { b.C (p2, o, 0.05e-6); b.R (o, 0, 260.0e3); b.out = b.tap = tweedtone::woodTone (b, o, now); }
+            else if (model == Small57 || model == Champ55) { b.C (p2, o, 0.02e-6); b.R (o, 0, 220.0e3); }
             else if (model == Wide55) { b.C (p2, o, 0.02e-6); b.R (o, 0, 1.0e6); }
             else { const int m = b.node(); b.C (p2, m, 0.047e-6); b.R (m, o, 220.0e3); b.R (o, 0, 1.0e6); }
         }
@@ -123,7 +131,7 @@ private:
         bias1 = std::max (0.1, first.k.volts); bias2 = std::max (0.1, second().k.volts); heat = 0.0;
     }
 
-    Spec s; fendertone::Knobs now; bool low = false; double dt = 1.0 / 192000, into2 = 0, ig1 = 0, tapNow = 0, bias1 = 1, bias2 = 1;
+    Spec s; tweedtone::Knobs now; bool low = false; double dt = 1.0 / 192000, into2 = 0, ig1 = 0, tapNow = 0, bias1 = 1, bias2 = 1;
     amp::Net a, b; amp::Stage first, last; amp::Follower pair;
 };
 

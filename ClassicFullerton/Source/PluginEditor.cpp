@@ -5,8 +5,9 @@ using namespace look;
 namespace
 {
 struct Amp { const char* name; const char* note; juce::uint32 colour; };
-const Amp amps[] { { "Fullerton '57", "Small tweed, one Tone knob", 0xffd9671a }, { "Juke Joint '55", "Tweed, thick and rowdy", 0xffa9281c }, { "Dance Hall '58", "Big tweed, round and wide", 0xff7a5a1e },
-    { "Boardwalk '64", "Blackface, 22 watts", 0xff1f6a7a }, { "Ballroom '65", "Blackface, big and clean", 0xff1d3f73 } };
+const Amp amps[] { { "Radio Shop '46", "Hardwood box, sweet and raw", 0xff5d3a1f }, { "Front Porch '55", "Tiny tweed, Volume only", 0xff5f7a2e }, { "Juke Joint '55", "Tweed, thick and rowdy", 0xffa9281c }, { "Fullerton '57", "Small tweed, one Tone knob", 0xffd9671a },
+    { "Dance Hall '58", "Big tweed, round and wide", 0xff7a5a1e }, { "Roadhouse '58", "Tweed, four tens, lively", 0xff8c3f5a },
+    { "Boardwalk '64", "Black panel, 22 watts", 0xff1f6a7a }, { "Ballroom '65", "Black panel, big and clean", 0xff1d3f73 } };
 
 void fruit (juce::Graphics& g, float x, float y, float r)
 {
@@ -144,7 +145,7 @@ Crates::Crates (juce::AudioProcessorValueTreeState& v, float& scale)
     for (int i = 0; i < fullerton::Models; ++i) { auto* c = crates.add (new Crate (i, scale)); c->setTitle (amps[i].name); c->setTooltip (juce::String (amps[i].name) + ": " + amps[i].note); addAndMakeVisible (c); c->onClick = [this, i] { link.setValueAsCompleteGesture ((float) i); }; }
     link.sendInitialUpdate();
 }
-void Crates::resized() { const int n = crates.size(), gap = getWidth() / 130; for (int i = 0; i < n; ++i) { const int a = (getWidth() + gap) * i / n, b = (getWidth() + gap) * (i + 1) / n - gap; crates[i]->setBounds (a, 0, b - a, getHeight()); } }
+void Crates::resized() { const int n = crates.size() / 2, gap = getWidth() / 130, h = (getHeight() - gap) / 2; for (int i = 0; i < n * 2; ++i) { const int k = i % n, a = (getWidth() + gap) * k / n, b = (getWidth() + gap) * (k + 1) / n - gap; crates[i]->setBounds (a, i < n ? 0 : h + gap, b - a, h); } }
 
 void Crates::Crate::paintButton (juce::Graphics& g, bool over, bool down)
 {
@@ -153,14 +154,14 @@ void Crates::Crate::paintButton (juce::Graphics& g, bool over, bool down)
     if (! on) { g.setColour (c); g.fillRoundedRectangle (r.withHeight (8 * scale), 4 * scale); }
     g.setColour (ink); g.drawRoundedRectangle (r, 5 * scale, (on ? 3.0f : 1.8f) * scale); if (on) { g.setColour (cream); g.drawRoundedRectangle (r.reduced (4 * scale), 3 * scale, 1.2f * scale); }
     if (hasKeyboardFocus (true)) { g.setColour (on ? sun : red); g.drawRoundedRectangle (r.reduced (3 * scale), 3 * scale, 1.5f * scale); }
-    g.setColour (on ? cream : ink); g.setFont (poster (21 * scale)); g.drawText (amps[index].name, r.withTrimmedTop (11 * scale).withHeight (26 * scale), juce::Justification::centred, false);
-    g.setFont (sans (13.5f * scale)); g.drawText (amps[index].note, r.withTrimmedTop (36 * scale).withHeight (18 * scale), juce::Justification::centred, false);
+    g.setColour (on ? cream : ink); g.setFont (poster (21 * scale)); g.drawText (amps[index].name, r.withTrimmedTop (7 * scale).withHeight (26 * scale), juce::Justification::centred, false);
+    g.setFont (sans (13.5f * scale)); g.drawText (amps[index].note, r.withTrimmedTop (30 * scale).withHeight (18 * scale), juce::Justification::centred, false);
 }
 
 //==============================================================================
 FullertonEditor::FullertonEditor (FullertonProcessor& p)
     : AudioProcessorEditor (p), label (p), proc (p), crates (p.apvts, lnf.scale),
-      jack (p.apvts, "jack", { "Input jack 1: full signal", "Input jack 2: half the signal, for hot pickups" }, lnf.scale),
+      jack (p.apvts, "jack", { "Input jack 1: full signal. On Radio Shop '46 this is the microphone input", "Input jack 2: half the signal, for hot pickups. On Radio Shop '46 this is the instrument input" }, lnf.scale),
       heart (p.apvts, "heart", { "The amp's own tubes, on their own high voltage", "A J201 transistor in every tube socket, biased as a Fetzer Valve on 9 volts: the amp as a pedal" }, lnf.scale),
       kicks (p.apvts, "kick", { "No kick", "Louder, after the amp: a clean lift for solos", "Harder, into the amp: pushes it into distortion" }, lnf.scale)
 {
@@ -194,24 +195,24 @@ void FullertonEditor::timerCallback()
     const int m = juce::roundToInt (proc.apvts.getRawParameterValue ("model")->load()), k = juce::roundToInt (proc.apvts.getRawParameterValue ("kick")->load());
     if (kick.s.isEnabled() != (k > 0)) kick.s.setEnabled (k > 0);
     if (m == shownModel) return;
-    shownModel = m; using namespace fullerton; const bool oneKnob = m == Small57 || m == Wide55;
-    treble.name.setText (oneKnob ? "Tone" : "Treble", juce::dontSendNotification); treble.s.setTitle (oneKnob ? "Tone" : "Treble");
-    treble.s.setTooltip (m == Small57 ? "One Tone knob. Up: highs hop over the Volume control. Down: they bleed away" : m == Wide55 ? "One Tone knob. It leans on the Volume, as on the real amp: move one and the other shifts" : "Treble");
-    middle.s.setEnabled (m == Twin65); middle.s.setTooltip (m == Twin65 ? "Middle" : "This amp has no Middle knob. Ballroom '65 does");
-    bass.s.setEnabled (! oneKnob); bass.s.setTooltip (oneKnob ? "This amp has only a Tone knob" : "Bass");
-    bright.setEnabled (! oneKnob); bright.setTooltip (oneKnob ? "This amp has no Bright switch" : "Lets highs hop over the Volume control. You hear it most with Volume low");
+    shownModel = m; using namespace fullerton; const bool oneKnob = m == Wood46 || m == Small57 || m == Wide55, noKnob = m == Champ55, few = oneKnob || noKnob, mid = m == Four58 || m == Twin65;
+    treble.name.setText (few ? "Tone" : "Treble", juce::dontSendNotification); treble.s.setTitle (few ? "Tone" : "Treble");
+    treble.s.setEnabled (! noKnob); treble.s.setTooltip (noKnob ? "This amp has only a Volume knob" : m == Wood46 ? "One Tone knob, across the power tubes: turn it down to take highs away" : m == Small57 ? "One Tone knob. Up: highs hop over the Volume control. Down: they bleed away" : m == Wide55 ? "One Tone knob. It leans on the Volume, as on the real amp: move one and the other shifts" : "Treble");
+    middle.s.setEnabled (mid); middle.s.setTooltip (mid ? "Middle" : "This amp has no Middle knob. Roadhouse '58 and Ballroom '65 do");
+    bass.s.setEnabled (! few); bass.s.setTooltip (few ? "This amp has no Bass knob" : "Bass");
+    bright.setEnabled (! few); bright.setTooltip (few ? "This amp has no Bright switch" : "Lets highs hop over the Volume control. You hear it most with Volume low");
 }
 
 void FullertonEditor::resized()
 {
     scale = (float) getWidth() / (float) baseW; lnf.scale = scale; crate = {}; proc.apvts.state.setProperty ("width", getWidth(), nullptr);
-    label.setBounds (0, 0, getWidth(), px (Label::H)); presets->setBounds (px (560), px (14), px (426), px (30)); crates.setBounds (px (12), px (306), px (976), px (64));
+    label.setBounds (0, 0, getWidth(), px (Label::H)); presets->setBounds (px (560), px (14), px (426), px (30)); crates.setBounds (px (12), px (306), px (976), px (118));
     for (auto* d : { &input, &volume, &treble, &middle, &bass, &kick, &output })
     {
-        d->s.setTextBoxStyle (juce::Slider::TextBoxBelow, false, px (84), px (20)); const float top = 480 - d->r;
+        d->s.setTextBoxStyle (juce::Slider::TextBoxBelow, false, px (84), px (20)); const float top = 534 - d->r;
         d->s.setBounds (px (d->x - d->r), px (top), px (d->r * 2), px (d->r * 2 + 20)); d->name.setBounds (px (d->x - 60), px (top - 21), px (120), px (22));
     }
-    const int y = px (620), h = px (32);
+    const int y = px (674), h = px (32);
     jack.setBounds (px (32), y, px (88), h); bright.setBounds (px (165), y, px (100), h); heart.setBounds (px (406), y, px (180), h); kicks.setBounds (px (655), y, px (210), h);
 }
 
@@ -220,7 +221,7 @@ void FullertonEditor::paint (juce::Graphics& g)
     if (crate.isNull())                                                     // the crate's slats, drawn once for each window size
     {
         crate = juce::Image (juce::Image::RGB, getWidth(), getHeight(), true); juce::Graphics q (crate); q.addTransform (juce::AffineTransform::scale (scale)); juce::Random dice (1957);
-        q.fillAll (juce::Colour (0xff3b2614)); const float ys[] = { 296, 375, 585, 680 };
+        q.fillAll (juce::Colour (0xff3b2614)); const float ys[] = { 296, 429, 639, 734 };
         for (int i = 0; i < 3; ++i)
         {
             const juce::Rectangle<float> slat (0, ys[i] + 2, (float) baseW, ys[i + 1] - ys[i] - 4); q.setColour (wood.interpolatedWith (juce::Colour (0xffc08d50), i % 2 ? 0.45f : 0.0f)); q.fillRect (slat);
@@ -234,7 +235,7 @@ void FullertonEditor::paint (juce::Graphics& g)
         }
     }
     g.drawImageAt (crate, 0, 0); g.addTransform (juce::AffineTransform::scale (scale)); g.setColour (ink);
-    g.fillRect (0.0f, (float) Label::H - 1.0f, (float) baseW, 3.0f); g.setFont (sansBold (15)); g.drawText ("Jack", juce::Rectangle<float> (32, 599, 88, 20), juce::Justification::centred, false); g.drawText ("Heart", juce::Rectangle<float> (406, 599, 180, 20), juce::Justification::centred, false);
-    g.drawText ("Kick", juce::Rectangle<float> (655, 599, 210, 20), juce::Justification::centred, false);
-    g.fillPath (emblem, emblem.getTransformToScaleToFit ({ 882, 610, 28, 48 }, true)); g.setFont (poster (13)); g.drawText ("Umberfield", juce::Rectangle<float> (914, 619, 74, 16), juce::Justification::centredLeft, false); g.setFont (sans (12.5f)); g.drawText ("Audio", juce::Rectangle<float> (914, 634, 60, 14), juce::Justification::centredLeft, false);
+    g.fillRect (0.0f, (float) Label::H - 1.0f, (float) baseW, 3.0f); g.setFont (sansBold (15)); g.drawText ("Jack", juce::Rectangle<float> (32, 653, 88, 20), juce::Justification::centred, false); g.drawText ("Heart", juce::Rectangle<float> (406, 653, 180, 20), juce::Justification::centred, false);
+    g.drawText ("Kick", juce::Rectangle<float> (655, 653, 210, 20), juce::Justification::centred, false);
+    g.fillPath (emblem, emblem.getTransformToScaleToFit ({ 882, 664, 28, 48 }, true)); g.setFont (poster (13)); g.drawText ("Umberfield", juce::Rectangle<float> (914, 673, 74, 16), juce::Justification::centredLeft, false); g.setFont (sans (12.5f)); g.drawText ("Audio", juce::Rectangle<float> (914, 688, 60, 14), juce::Justification::centredLeft, false);
 }
