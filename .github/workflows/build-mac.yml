@@ -1,0 +1,76 @@
+name: Build Mac
+
+# Installers for Intel and Apple Silicon Macs. Kept apart from build.yml because GitHub is short of Mac machines: when none is
+# free this run waits or fails by itself. Use "Re-run jobs" later, or Actions > Build Mac > Run workflow to try another machine.
+on:
+  push:
+  workflow_dispatch:
+    inputs:
+      machine:
+        description: GitHub Mac machine
+        type: choice
+        default: macos-15-intel
+        options: [macos-15-intel, macos-15, macos-latest]
+
+concurrency:
+  group: mac-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mac:
+    name: Mac
+    runs-on: ${{ inputs.machine || 'macos-15-intel' }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Configure
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
+
+      - name: Build
+        run: cmake --build build --config Release --parallel 4
+
+      - name: Tests
+        run: ctest --test-dir build -C Release --output-on-failure
+
+      - name: Mac installers
+        run: |
+          version=$(sed -nE 's/^project\(UmberfieldPreamps VERSION ([0-9.]+).*/\1/p' CMakeLists.txt)
+          grep -v '^#' installer/products.txt | while IFS='|' read -r file name id folder code; do
+            bash installer/mac/make-pkg.sh "build/$folder/${file}_artefacts/Release" "$file" "$name" "$version" < /dev/null
+          done
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Preamps-Mac
+          path: dist/*-Mac.pkg
+
+      # the built installers on a real Mac: install, open each app, host each plugin in pluginval and Apple's auval
+      - name: Check the installed plugins and apps
+        timeout-minutes: 40
+        run: |
+          mkdir -p check
+          curl -sSfL -o pluginval.zip https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_macOS.zip
+          unzip -q pluginval.zip
+          while IFS='|' read -r file name id folder code <&3; do
+            case "$file" in \#*) continue;; esac
+            sudo installer -pkg "dist/$file-Mac.pkg" -target /
+            app="/Applications/Umberfield Audio/$name.app"; vst3="/Library/Audio/Plug-Ins/VST3/Umberfield Audio/$name.vst3"
+            ls -d "$app" "$vst3" "/Library/Audio/Plug-Ins/Components/$name.component"
+
+            "$app/Contents/MacOS/$name" & pid=$!
+            sleep 10; screencapture -x "check/$file.png" || true
+            kill -0 $pid || { echo "The $name app closed by itself"; exit 1; }
+            kill $pid
+
+            killall -9 AudioComponentRegistrar 2>/dev/null || true
+            auval -v aufx "$code" uFx1 > "check/$file-auval.txt" 2>&1 || { tail -40 "check/$file-auval.txt"; exit 1; }
+            pluginval.app/Contents/MacOS/pluginval --strictness-level 10 --validate-in-process --validate "$vst3" > "check/$file-pluginval.txt" 2>&1 || { tail -40 "check/$file-pluginval.txt"; exit 1; }
+            tail -3 "check/$file-auval.txt" "check/$file-pluginval.txt"
+          done 3< installer/products.txt
+
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: check-Mac
+          path: check
