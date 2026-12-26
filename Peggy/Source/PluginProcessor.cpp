@@ -1,5 +1,6 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include "bookends/BookendsStrip.h"
 
 juce::AudioProcessorValueTreeState::ParameterLayout PeggyProcessor::createLayout()
 {
@@ -31,7 +32,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout PeggyProcessor::createLayout
 PeggyProcessor::PeggyProcessor()
     : AudioProcessor (BusesProperties().withInput ("Input", juce::AudioChannelSet::stereo(), true)
                                        .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
-      apvts (*this, nullptr, "PEGGY", createLayout())
+      apvts (*this, nullptr, "PEGGY", umberfield::Bookends::with (createLayout()))
 {
     auto p = [this] (const char* id) { return apvts.getRawParameterValue (id); };
     pInput = p ("input"); pModel = p ("model"); pVolume = p ("volume"); pTreble = p ("treble"); pBass = p ("bass"); pHigh = p ("high"); pLow = p ("low"); pCut = p ("cut");
@@ -55,6 +56,7 @@ peggy::Params PeggyProcessor::params() const
 
 void PeggyProcessor::prepareToPlay (double rate, int block)
 {
+    bookends.prepare (rate);
     engine.prepare (rate, params()); dry.setSize (2, juce::jmax (1, block));
     wet.reset (rate, 0.01); wet.setCurrentAndTargetValue (pBypass->load() > 0.5f ? 0.0f : 1.0f);
     out.reset (rate, 0.02); out.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (pOut->load()));
@@ -62,6 +64,7 @@ void PeggyProcessor::prepareToPlay (double rate, int block)
 
 void PeggyProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
+    const auto bookended = bookends.around (buffer);
     juce::ScopedNoDenormals noDenormals;
     const int total = buffer.getNumSamples(), ins = getMainBusNumInputChannels(), chans = juce::jmin (2, ins, buffer.getNumChannels());
     if (total == 0 || chans == 0) return;
@@ -119,8 +122,9 @@ void PeggyProcessor::applyFactory (int i)
 void PeggyProcessor::getStateInformation (juce::MemoryBlock& d) { if (auto xml = apvts.copyState().createXml()) copyXmlToBinary (*xml, d); }
 void PeggyProcessor::setStateInformation (const void* data, int size)
 {
+    bookends.off();   // songs from before Bookends open without it
     if (auto xml = getXmlFromBinary (data, size)) if (xml->hasTagName (apvts.state.getType())) apvts.replaceState (juce::ValueTree::fromXml (*xml));
 }
 
-juce::AudioProcessorEditor* PeggyProcessor::createEditor() { return new PeggyEditor (*this); }
+juce::AudioProcessorEditor* PeggyProcessor::createEditor() { return umberfield::withBookends (new PeggyEditor (*this), apvts); }
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new PeggyProcessor(); }

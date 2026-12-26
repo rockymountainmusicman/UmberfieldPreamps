@@ -1,5 +1,6 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include "bookends/BookendsStrip.h"
 
 static const char* const bandIds[] = { "eq80", "eq240", "eq750", "eq2200", "eq6600" };
 static const char* const bandNames[] = { "EQ 80 Hz", "EQ 240 Hz", "EQ 750 Hz", "EQ 2200 Hz", "EQ 6600 Hz" };
@@ -34,7 +35,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout PetalumaProcessor::createLay
 PetalumaProcessor::PetalumaProcessor()
     : AudioProcessor (BusesProperties().withInput ("Input", juce::AudioChannelSet::stereo(), true)
                                        .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
-      apvts (*this, nullptr, "PETALUMA", createLayout())
+      apvts (*this, nullptr, "PETALUMA", umberfield::Bookends::with (createLayout()))
 {
     auto p = [this] (const char* id) { return apvts.getRawParameterValue (id); };
     pInput = p ("input"); pModel = p ("model"); pPower = p ("power"); pGain = p ("gain"); pTreble = p ("treble"); pMid = p ("mid"); pBass = p ("bass"); pMaster = p ("master"); pDrive = p ("drive"); pContour = p ("contour");
@@ -62,6 +63,7 @@ petaluma::Params PetalumaProcessor::params() const
 
 void PetalumaProcessor::prepareToPlay (double rate, int block)
 {
+    bookends.prepare (rate);
     engine.prepare (rate, params()); dry.setSize (2, juce::jmax (1, block));
     wet.reset (rate, 0.01); wet.setCurrentAndTargetValue (pBypass->load() > 0.5f ? 0.0f : 1.0f);
     out.reset (rate, 0.02); out.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (pOut->load()));
@@ -69,6 +71,7 @@ void PetalumaProcessor::prepareToPlay (double rate, int block)
 
 void PetalumaProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
+    const auto bookended = bookends.around (buffer);
     juce::ScopedNoDenormals noDenormals;
     const int total = buffer.getNumSamples(), ins = getMainBusNumInputChannels(), given = juce::jmin (2, ins, buffer.getNumChannels()); const int chans = given;
     if (total == 0 || given == 0) return;
@@ -125,8 +128,9 @@ void PetalumaProcessor::applyFactory (int i)
 void PetalumaProcessor::getStateInformation (juce::MemoryBlock& d) { if (auto xml = apvts.copyState().createXml()) copyXmlToBinary (*xml, d); }
 void PetalumaProcessor::setStateInformation (const void* data, int size)
 {
+    bookends.off();   // songs from before Bookends open without it
     if (auto xml = getXmlFromBinary (data, size)) if (xml->hasTagName (apvts.state.getType())) apvts.replaceState (juce::ValueTree::fromXml (*xml));
 }
 
-juce::AudioProcessorEditor* PetalumaProcessor::createEditor() { return new PetalumaEditor (*this); }
+juce::AudioProcessorEditor* PetalumaProcessor::createEditor() { return umberfield::withBookends (new PetalumaEditor (*this), apvts); }
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new PetalumaProcessor(); }

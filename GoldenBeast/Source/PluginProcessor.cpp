@@ -1,5 +1,6 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include "bookends/BookendsStrip.h"
 
 juce::AudioProcessorValueTreeState::ParameterLayout GoldenBeastProcessor::createLayout()
 {
@@ -34,7 +35,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout GoldenBeastProcessor::create
 GoldenBeastProcessor::GoldenBeastProcessor()
     : AudioProcessor (BusesProperties().withInput ("Input", juce::AudioChannelSet::stereo(), true)
                                        .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
-      apvts (*this, nullptr, "GOLDENBEAST", createLayout())
+      apvts (*this, nullptr, "GOLDENBEAST", umberfield::Bookends::with (createLayout()))
 {
     auto p = [this] (const char* id) { return apvts.getRawParameterValue (id); };
     pInput = p ("input"); pModel = p ("model"); pPlug = p ("plug"); pJack = p ("jack"); pBright = p ("bright"); pNormal = p ("normal"); pGain = p ("gain"); pMaster = p ("master");
@@ -60,6 +61,7 @@ goldenbeast::Params GoldenBeastProcessor::params() const
 
 void GoldenBeastProcessor::prepareToPlay (double rate, int block)
 {
+    bookends.prepare (rate);
     engine.prepare (rate, params()); dry.setSize (2, juce::jmax (1, block));
     wet.reset (rate, 0.01); wet.setCurrentAndTargetValue (pBypass->load() > 0.5f ? 0.0f : 1.0f);
     out.reset (rate, 0.02); out.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (pOut->load()));
@@ -67,6 +69,7 @@ void GoldenBeastProcessor::prepareToPlay (double rate, int block)
 
 void GoldenBeastProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
+    const auto bookended = bookends.around (buffer);
     juce::ScopedNoDenormals noDenormals;
     const int total = buffer.getNumSamples(), ins = getMainBusNumInputChannels(), chans = juce::jmin (2, ins, buffer.getNumChannels());
     if (total == 0 || chans == 0) return;
@@ -123,8 +126,9 @@ void GoldenBeastProcessor::applyFactory (int i)
 void GoldenBeastProcessor::getStateInformation (juce::MemoryBlock& d) { if (auto xml = apvts.copyState().createXml()) copyXmlToBinary (*xml, d); }
 void GoldenBeastProcessor::setStateInformation (const void* data, int size)
 {
+    bookends.off();   // songs from before Bookends open without it
     if (auto xml = getXmlFromBinary (data, size)) if (xml->hasTagName (apvts.state.getType())) apvts.replaceState (juce::ValueTree::fromXml (*xml));
 }
 
-juce::AudioProcessorEditor* GoldenBeastProcessor::createEditor() { return new GoldenBeastEditor (*this); }
+juce::AudioProcessorEditor* GoldenBeastProcessor::createEditor() { return umberfield::withBookends (new GoldenBeastEditor (*this), apvts); }
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new GoldenBeastProcessor(); }

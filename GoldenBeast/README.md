@@ -37,3 +37,10 @@ ctest --test-dir build -C Release --output-on-failure
 ```
 GitHub Actions builds the Windows, Mac and Linux installers on every push. JUCE 8.0.12 is AGPLv3 or commercial; see juce.com. The
 ASIO headers it carries have Steinberg's own terms. Fonts: Alfa Slab One, League Gothic and Zilla Slab (SIL Open Font License), texts in `assets`.
+
+## Bookends
+
+The strip along the bottom puts the two amplifiers of Umberto's hand-built pedal around the whole plugin: a MOSFET booster with a
+fixed 5k resistor in front and a Fetzer Valve JFET stage behind, with a volume knob ahead of the JFET. It is off by default and then a plain wire, so songs
+saved before it sound the same. **Volume** at 0 dB is as loud as without Bookends; higher is louder and warmer. Switched on, the
+two stages add about one sample of delay (0.02 ms), which is not reported to the host. Factory presets leave the strip as it is.

@@ -1,5 +1,6 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include "bookends/BookendsStrip.h"
 
 juce::AudioProcessorValueTreeState::ParameterLayout FullertonProcessor::createLayout()
 {
@@ -32,7 +33,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout FullertonProcessor::createLa
 FullertonProcessor::FullertonProcessor()
     : AudioProcessor (BusesProperties().withInput ("Input", juce::AudioChannelSet::stereo(), true)
                                        .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
-      apvts (*this, nullptr, "FULLERTON", createLayout())
+      apvts (*this, nullptr, "FULLERTON", umberfield::Bookends::with (createLayout()))
 {
     auto p = [this] (const char* id) { return apvts.getRawParameterValue (id); };
     pInput = p ("input"); pModel = p ("model"); pHeart = p ("heart"); pJack = p ("jack"); pVolume = p ("volume"); pTreble = p ("treble"); pMiddle = p ("middle");
@@ -58,6 +59,7 @@ fullerton::Params FullertonProcessor::params() const
 
 void FullertonProcessor::prepareToPlay (double rate, int block)
 {
+    bookends.prepare (rate);
     engine.prepare (rate, params()); dry.setSize (2, juce::jmax (1, block));
     wet.reset (rate, 0.01); wet.setCurrentAndTargetValue (pBypass->load() > 0.5f ? 0.0f : 1.0f);
     out.reset (rate, 0.02); out.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (pOut->load()));
@@ -65,6 +67,7 @@ void FullertonProcessor::prepareToPlay (double rate, int block)
 
 void FullertonProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
+    const auto bookended = bookends.around (buffer);
     juce::ScopedNoDenormals noDenormals;
     const int total = buffer.getNumSamples(), ins = getMainBusNumInputChannels(), chans = juce::jmin (2, ins, buffer.getNumChannels());
     if (total == 0 || chans == 0) return;
@@ -129,8 +132,9 @@ void FullertonProcessor::applyFactory (int i)
 void FullertonProcessor::getStateInformation (juce::MemoryBlock& d) { if (auto xml = apvts.copyState().createXml()) copyXmlToBinary (*xml, d); }
 void FullertonProcessor::setStateInformation (const void* data, int size)
 {
+    bookends.off();   // songs from before Bookends open without it
     if (auto xml = getXmlFromBinary (data, size)) if (xml->hasTagName (apvts.state.getType())) apvts.replaceState (juce::ValueTree::fromXml (*xml));
 }
 
-juce::AudioProcessorEditor* FullertonProcessor::createEditor() { return new FullertonEditor (*this); }
+juce::AudioProcessorEditor* FullertonProcessor::createEditor() { return umberfield::withBookends (new FullertonEditor (*this), apvts); }
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new FullertonProcessor(); }
